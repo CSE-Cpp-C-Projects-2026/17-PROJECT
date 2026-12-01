@@ -94,6 +94,80 @@ public:
         return hospitalID;
     }
 };
+
+class BloodRequest
+{
+private:
+    string requestID,hospitalID,bloodGroup,componentType,urgency,requestDate,status;
+    int units;
+public:
+    void addRequest()
+    {
+        cout<<"\nEnter Request ID: ";
+        cin>>requestID;
+        cout<<"Enter Hospital ID: ";
+        cin>>hospitalID;
+        cout<<"Enter Blood Group: ";
+        cin>>bloodGroup;
+        cout<<"Enter Component Type: ";
+        cin>>componentType;
+        cout<<"Enter Number of Units: ";
+        cin>>units;
+        cout<<"Enter Urgency (Normal/Urgent/Emergency): ";
+        cin>>urgency;
+        cout<<"Enter Request Date (DD-MM-YYYY): ";
+        cin>>requestDate;
+        status="Submitted";
+        cout<<"\nBlood Request Submitted Successfully!\n";
+    }
+    void displayRequest()
+    {
+        cout<<"\n----- Blood Request Details -----\n";
+        cout<<"Request ID: "<<requestID<<endl;
+        cout<<"Hospital ID: "<<hospitalID<<endl;
+        cout<<"Blood Group: "<<bloodGroup<<endl;
+        cout<<"Component Type: "<<componentType<<endl;
+        cout<<"Units Required: "<<units<<endl;
+        cout<<"Urgency: "<<urgency<<endl;
+        cout<<"Request Date: "<<requestDate<<endl;
+        cout<<"Status: "<<status<<endl;
+    }
+    string getRequestID()
+    {
+        return requestID;
+    }
+    void updateStatus()
+    {
+        cout<<"\nCurrent Status: "<<status<<endl;
+        cout<<"1. Under Review\n2. Allocated\n3. Partially Allocated\n4. Fulfilled\n5. Cancelled\n";
+        int choice;
+        cout<<"Select New Status: ";
+        cin>>choice;
+        switch(choice)
+        {
+            case 1: 
+            status="Under Review";
+             break;
+            case 2: 
+            status="Allocated"; 
+            break;
+            case 3:
+             status="Partially Allocated";
+              break;
+            case 4:
+             status="Fulfilled";
+              break;
+            case 5:
+             status="Cancelled";
+              break;
+            default: 
+            cout<<"Invalid Status Choice!\n";
+             return;
+        }
+        cout<<"Request Status Updated Successfully!\n";
+    }
+};
+
 void bloodUnitMenu(vector<BloodUnit> &bloodUnits)
 {
     int choice;
@@ -207,11 +281,90 @@ void hospitalMenu(vector<Hospital>& hospitals)
         }
     }while(choice!=4);
 }
+
+void requestMenu(vector<BloodRequest>& requests)
+{
+    int choice;
+    do
+    {
+        cout<<"\n========== BLOOD REQUEST MANAGEMENT ==========\n";
+        cout<<"1. Submit Blood Request\n";
+        cout<<"2. Display All Requests\n";
+        cout<<"3. Search Request\n";
+        cout<<"4. Update Request Status\n";
+        cout<<"5. Back to Main Menu\n";
+        cout<<"Enter Your Choice: ";
+        cin>>choice;
+        switch(choice)
+        {
+            case 1:
+            {
+                BloodRequest r;
+                r.addRequest();
+                requests.push_back(r);
+                break;
+            }
+            case 2:
+            {
+                if(requests.empty())
+                    cout<<"\nNo Requests Available!\n";
+                else
+                    for(int i=0;i<requests.size();i++)
+                        requests[i].displayRequest();
+                break;
+            }
+            case 3:
+            {
+                string searchID;
+                bool found=false;
+                cout<<"Enter Request ID: ";
+                cin>>searchID;
+                for(int i=0;i<requests.size();i++)
+                {
+                    if(requests[i].getRequestID()==searchID)
+                    {
+                        requests[i].displayRequest();
+                        found=true;
+                        break;
+                    }
+                }
+                if(!found)
+                    cout<<"\nRequest Not Found!\n";
+                break;
+            }
+            case 4:
+            {
+                string searchID;
+                bool found=false;
+                cout<<"Enter Request ID: ";
+                cin>>searchID;
+                for(int i=0;i<requests.size();i++)
+                {
+                    if(requests[i].getRequestID()==searchID)
+                    {
+                        requests[i].updateStatus();
+                        found=true;
+                        break;
+                    }
+                }
+                if(!found)
+                    cout<<"\nRequest Not Found!\n";
+                break;
+            }
+            case 5:
+                cout<<"\nReturning to Main Menu...\n";
+                break;
+            default:
+                cout<<"\nInvalid Choice!\n";
+        }
+    }while(choice!=5);
+}
 int main()
 {
     int choice;
     vector<BloodUnit>bloodUnits;
     vector<Hospital>hospitals;
+    vector<BloodRequest>requests;
 do {
     displaymenu();
         cout<<"Enter your choice: ";
@@ -222,11 +375,10 @@ do {
                 break;
           case 2:
     hospitalMenu(hospitals);
-    break;3
-    
-        case 3:
-                cout<<"Blood Request Management selected.\n";
-                break;
+    break;
+       case 3:
+    requestMenu(requests);
+    break;
             case 4:
                 cout<<"Compatibility and Availability selected.\n";
                 break;
