@@ -1,11 +1,13 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <ctime>
+#include <cstdio>
 using namespace std;
 class BloodUnit 
 {
 private:
-    string unitID,bloodGroup,componentType,collectionDate,expiryDate,testingStatus,storageLocation;
+    string unitID,bloodGroup,componentType,collectionDate,expiryDate,testingStatus,storageLocation,unitStatus;
     double quantity;
 public:
     void addBloodUnit(){
@@ -25,6 +27,7 @@ cout<<"\nEnter Blood Unit ID: ";
         cin>>testingStatus;
         cout<<"Enter Storage Location: ";
         cin>>storageLocation;
+        unitStatus="Available";
         cout<<"\nBlood Unit Added Successfully!\n";
     }
     void displayBloodUnit()
@@ -43,6 +46,32 @@ cout<<"\nEnter Blood Unit ID: ";
     {
          return unitID;
     }
+    
+string getBloodGroup()
+{
+    return bloodGroup;
+}
+string getComponentType()
+{
+    return componentType;
+}
+string getTestingStatus()
+{
+    return testingStatus;
+}
+string getExpiryDate()
+{
+    return expiryDate;
+}
+string getUnitStatus()
+{
+    return unitStatus;
+}
+void setUnitStatus(string status)
+{
+    unitStatus=status;
+}
+
 };
 
 void displaymenu()
@@ -135,7 +164,30 @@ public:
     string getRequestID()
     {
         return requestID;
-    }
+    }string getHospitalID()
+{
+    return hospitalID;
+}
+string getBloodGroup()
+{
+    return bloodGroup;
+}
+string getComponentType()
+{
+    return componentType;
+}
+string getStatus()
+{
+    return status;
+}
+int getUnits()
+{
+    return units;
+}
+void setStatus(string newStatus)
+{
+    status=newStatus;
+}
     void updateStatus()
     {
         cout<<"\nCurrent Status: "<<status<<endl;
@@ -167,7 +219,15 @@ public:
         cout<<"Request Status Updated Successfully!\n";
     }
 };
-
+struct AllocationRecord
+{
+    string allocationID;
+    string requestID;
+    string unitID;
+    string issueDate;
+    string receivingRepresentative;
+    string status;
+};
 void bloodUnitMenu(vector<BloodUnit> &bloodUnits)
 {
     int choice;
@@ -281,9 +341,7 @@ void hospitalMenu(vector<Hospital>& hospitals)
         }
     }while(choice!=4);
 }
-
-void requestMenu(vector<BloodRequest>& requests)
-{
+void requestMenu(vector<BloodRequest>& requests){
     int choice;
     do
     {
@@ -359,12 +417,233 @@ void requestMenu(vector<BloodRequest>& requests)
         }
     }while(choice!=5);
 }
+bool isCompatible(string donor,string receiver)
+{
+    if(donor==receiver)
+        return true;
+    if(receiver=="AB+")
+        return true;
+    if(receiver=="AB-")
+        return donor=="O-"||donor=="A-"||donor=="B-"||donor=="AB-";
+    if(receiver=="A+")
+        return donor=="O+"||donor=="O-"||donor=="A+"||donor=="A-";
+    if(receiver=="A-")
+        return donor=="O-"||donor=="A-";
+    if(receiver=="B+")
+        return donor=="O+"||donor=="O-"||donor=="B+"||donor=="B-";
+    if(receiver=="B-")
+        return donor=="O-"||donor=="B-";
+    if(receiver=="O+")
+        return donor=="O+"||donor=="O-";
+    if(receiver=="O-")
+        return donor=="O-";
+    return false;
+}
+bool isNotExpired(string expiryDate)
+{
+    int day,month,year;
+    if(sscanf(expiryDate.c_str(),"%d-%d-%d",&day,&month,&year)!=3)
+        return false;
+    time_t now=time(nullptr);
+    tm expiry={};
+    expiry.tm_mday=day;
+    expiry.tm_mon=month-1;
+    expiry.tm_year=year-1900;
+    expiry.tm_hour=23;
+    expiry.tm_min=59;
+    expiry.tm_sec=59;
+    time_t expiryTime=mktime(&expiry);
+    return expiryTime>=now;
+}
+void compatibilityMenu(vector<BloodUnit>& bloodUnits)
+{
+    string requiredGroup,requiredComponent;
+    cout<<"\n========== COMPATIBILITY AND AVAILABILITY ==========\n";
+    cout<<"Enter Required Blood Group: ";
+    cin>>requiredGroup;
+    cout<<"Enter Required Component (WholeBlood/RedCells/Plasma/Platelets): ";
+    cin>>requiredComponent;
+    bool found=false;
+    cout<<"\nCompatible Available Blood Units:\n";
+    for(int i=0;i<bloodUnits.size();i++)
+    {
+        if(isCompatible(bloodUnits[i].getBloodGroup(),requiredGroup)&&
+           bloodUnits[i].getComponentType()==requiredComponent&&
+           bloodUnits[i].getTestingStatus()=="Tested")
+        {
+            bloodUnits[i].displayBloodUnit();
+            found=true;
+        }
+    }
+    if(!found)
+        cout<<"\nNo Compatible Tested Units Found!\n";
+}
+void allocationMenu(vector<BloodUnit>& bloodUnits,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int& allocationCounter)
+{
+    int choice;
+    do
+    {
+        cout<<"\n========== ALLOCATION AND ISSUE TRACKING ==========\n";
+        cout<<"1. Allocate Blood Units\n";
+        cout<<"2. Issue Reserved Units\n";
+        cout<<"3. Display Allocation Records\n";
+        cout<<"4. Back to Main Menu\n";
+        cout<<"Enter Your Choice: ";
+        cin>>choice;
+        switch(choice)
+        {
+            case 1:
+            {
+                string requestID;
+                bool requestFound=false;
+                cout<<"Enter Request ID: ";
+                cin>>requestID;
+                for(int i=0;i<requests.size();i++)
+                {
+                    if(requests[i].getRequestID()==requestID)
+                    {
+                        requestFound=true;
+                        if(requests[i].getStatus()=="Cancelled"||requests[i].getStatus()=="Fulfilled")
+                        {
+                            cout<<"This request cannot be allocated!\n";
+                            break;
+                        }
+                        int allocated=0;
+                        for(int j=0;j<allocations.size();j++)
+                            if(allocations[j].requestID==requestID)
+                                allocated++;
+                        int remaining=requests[i].getUnits()-allocated;
+                        if(remaining<=0)
+                        {
+                            cout<<"All requested units are already allocated!\n";
+                            break;
+                        }
+                        cout<<"\nEligible Blood Units:\n";
+                        for(int j=0;j<bloodUnits.size();j++)
+                        {
+                            bool compatible;
+                            if(requests[i].getComponentType()=="RedCells")
+                                compatible=isCompatible(bloodUnits[j].getBloodGroup(),requests[i].getBloodGroup());
+                            else
+                                compatible=bloodUnits[j].getBloodGroup()==requests[i].getBloodGroup();
+                            if(compatible&&bloodUnits[j].getComponentType()==requests[i].getComponentType()&&bloodUnits[j].getTestingStatus()=="Tested"&&bloodUnits[j].getUnitStatus()=="Available"&&isNotExpired(bloodUnits[j].getExpiryDate()))
+                                bloodUnits[j].displayBloodUnit();
+                        }
+                        for(int count=0;count<remaining;count++)
+                        {
+                            string unitID;
+                            bool unitFound=false;
+                            cout<<"\nEnter Unit ID to Allocate (0 to stop): ";
+                            cin>>unitID;
+                            if(unitID=="0")
+                                break;
+                            for(int j=0;j<bloodUnits.size();j++)
+                            {
+                                bool compatible;
+                                if(requests[i].getComponentType()=="RedCells")
+                                    compatible=isCompatible(bloodUnits[j].getBloodGroup(),requests[i].getBloodGroup());
+                                else
+                                    compatible=bloodUnits[j].getBloodGroup()==requests[i].getBloodGroup();
+                                if(bloodUnits[j].getUnitID()==unitID&&compatible&&bloodUnits[j].getComponentType()==requests[i].getComponentType()&&bloodUnits[j].getTestingStatus()=="Tested"&&bloodUnits[j].getUnitStatus()=="Available"&&isNotExpired(bloodUnits[j].getExpiryDate()))
+                                {
+                                    AllocationRecord a;
+                                    allocationCounter++;
+                                    a.allocationID="AL"+to_string(allocationCounter);
+                                    a.requestID=requestID;
+                                    a.unitID=unitID;
+                                    a.issueDate="";
+                                    a.receivingRepresentative="";
+                                    a.status="Reserved";
+                                    allocations.push_back(a);
+                                    bloodUnits[j].setUnitStatus("Reserved");
+                                    unitFound=true;
+                                    cout<<"Unit Allocated Successfully! Allocation ID: "<<a.allocationID<<endl;
+                                    break;
+                                }
+                            }
+                            if(!unitFound)
+                                cout<<"Invalid or unavailable Unit ID! Try Again.\n";
+                            else
+                                allocated++;
+                        }
+                        if(allocated>=requests[i].getUnits())
+                            requests[i].setStatus("Allocated");
+                        else if(allocated>0)
+                            requests[i].setStatus("Partially Allocated");
+                        break;
+                    }
+                }
+                if(!requestFound)
+                    cout<<"\nRequest Not Found!\n";
+                break;
+            }
+            case 2:
+            {
+                string allocationID;
+                bool found=false;
+                cout<<"Enter Allocation ID: ";
+                cin>>allocationID;
+                for(int i=0;i<allocations.size();i++)
+                {
+                    if(allocations[i].allocationID==allocationID&&allocations[i].status=="Reserved")
+                    {
+                        cout<<"Enter Issue Date (DD-MM-YYYY): ";
+                        cin>>allocations[i].issueDate;
+                        cout<<"Enter Receiving Representative: ";
+                        cin.ignore();
+                        getline(cin,allocations[i].receivingRepresentative);
+                        allocations[i].status="Issued";
+                        for(int j=0;j<bloodUnits.size();j++)
+                            if(bloodUnits[j].getUnitID()==allocations[i].unitID)
+                                bloodUnits[j].setUnitStatus("Issued");
+                        int issuedCount=0;
+                        for(int j=0;j<allocations.size();j++)
+                            if(allocations[j].requestID==allocations[i].requestID&&allocations[j].status=="Issued")
+                                issuedCount++;
+                        for(int j=0;j<requests.size();j++)
+                            if(requests[j].getRequestID()==allocations[i].requestID&&issuedCount>=requests[j].getUnits())
+                                requests[j].setStatus("Fulfilled");
+                        cout<<"\nBlood Unit Issued Successfully!\n";
+                        found=true;
+                        break;
+                    }
+                }
+                if(!found)
+                    cout<<"\nReserved Allocation Not Found!\n";
+                break;
+            }
+            case 3:
+            {
+                if(allocations.empty())
+                    cout<<"\nNo Allocation Records Available!\n";
+                else
+                    for(int i=0;i<allocations.size();i++)
+                    {
+                        cout<<"\nAllocation ID: "<<allocations[i].allocationID<<endl;
+                        cout<<"Request ID: "<<allocations[i].requestID<<endl;
+                        cout<<"Unit ID: "<<allocations[i].unitID<<endl;
+                        cout<<"Issue Date: "<<allocations[i].issueDate<<endl;
+                        cout<<"Receiving Representative: "<<allocations[i].receivingRepresentative<<endl;
+                        cout<<"Status: "<<allocations[i].status<<endl;
+                    }
+                break;
+            }
+            case 4:
+                cout<<"\nReturning to Main Menu...\n";
+                break;
+            default:
+                cout<<"\nInvalid Choice!\n";
+        }
+    }while(choice!=4);
+}
 int main()
 {
     int choice;
     vector<BloodUnit>bloodUnits;
     vector<Hospital>hospitals;
     vector<BloodRequest>requests;
+    vector<AllocationRecord> allocations;
+int allocationCounter=0;
 do {
     displaymenu();
         cout<<"Enter your choice: ";
@@ -379,12 +658,12 @@ do {
        case 3:
     requestMenu(requests);
     break;
-            case 4:
-                cout<<"Compatibility and Availability selected.\n";
-                break;
-      case 5:
-                cout<<"Allocation and Issue Tracking selected.\n";
-                break;
+          case 4:
+    compatibilityMenu(bloodUnits);
+    break;
+    case 5:
+    allocationMenu(bloodUnits,requests,allocations,allocationCounter);
+    break;
             case 6:
                 cout<<"Reports and Audit History selected.\n";
                 break;
