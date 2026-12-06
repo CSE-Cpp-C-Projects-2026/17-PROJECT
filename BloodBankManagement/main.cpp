@@ -3,6 +3,8 @@
 #include <vector>
 #include <ctime>
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 using namespace std;
 class BloodUnit 
 {
@@ -71,9 +73,29 @@ void setUnitStatus(string status)
 {
     unitStatus=status;
 }
-
+void saveToText(ofstream& file)
+{
+    file<<unitID<<"|"<<bloodGroup<<"|"<<componentType<<"|"<<collectionDate<<"|"<<expiryDate<<"|"<<quantity<<"|"<<testingStatus<<"|"<<storageLocation<<"|"<<unitStatus<<endl;
+}
+bool loadFromText(ifstream& file)
+{
+    string line;
+    if(!getline(file,line)) return false;
+    stringstream ss(line);
+    string value;
+    getline(ss,unitID,'|');
+    getline(ss,bloodGroup,'|');
+    getline(ss,componentType,'|');
+    getline(ss,collectionDate,'|');
+    getline(ss,expiryDate,'|');
+    getline(ss,value,'|');
+    quantity=stod(value);
+    getline(ss,testingStatus,'|');
+    getline(ss,storageLocation,'|');
+    getline(ss,unitStatus);
+    return true;
+}
 };
-
 void displaymenu()
 {
      cout<<"========================================"<<endl;
@@ -118,12 +140,27 @@ public:
         cout<<"Phone Number: "<<phoneNumber<<endl;
         cout<<"Address: "<<address<<endl;
     }
+    void saveToText(ofstream& file)
+{
+    file<<hospitalID<<"|"<<hospitalName<<"|"<<contactPerson<<"|"<<phoneNumber<<"|"<<address<<endl;
+}
+bool loadFromText(ifstream& file)
+{
+    string line;
+    if(!getline(file,line)) return false;
+    stringstream ss(line);
+    getline(ss,hospitalID,'|');
+    getline(ss,hospitalName,'|');
+    getline(ss,contactPerson,'|');
+    getline(ss,phoneNumber,'|');
+    getline(ss,address);
+    return true;
+}
     string getHospitalID()
     {
         return hospitalID;
     }
 };
-
 class BloodRequest
 {
 private:
@@ -161,6 +198,26 @@ public:
         cout<<"Request Date: "<<requestDate<<endl;
         cout<<"Status: "<<status<<endl;
     }
+    void saveToText(ofstream& file)
+{
+    file<<requestID<<"|"<<hospitalID<<"|"<<bloodGroup<<"|"<<componentType<<"|"<<units<<"|"<<urgency<<"|"<<requestDate<<"|"<<status<<endl;
+}
+bool loadFromText(ifstream& file)
+{
+    string line,value;
+    if(!getline(file,line)) return false;
+    stringstream ss(line);
+    getline(ss,requestID,'|');
+    getline(ss,hospitalID,'|');
+    getline(ss,bloodGroup,'|');
+    getline(ss,componentType,'|');
+    getline(ss,value,'|');
+    units=stoi(value);
+    getline(ss,urgency,'|');
+    getline(ss,requestDate,'|');
+    getline(ss,status);
+    return true;
+}
     string getRequestID()
     {
         return requestID;
@@ -228,6 +285,89 @@ struct AllocationRecord
     string receivingRepresentative;
     string status;
 };
+void saveAllRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int allocationCounter)
+{
+    try
+    {
+        ofstream unitFile("BloodUnits.txt");
+        ofstream hospitalFile("Hospitals.txt");
+        ofstream requestFile("Requests.txt");
+        ofstream allocationFile("Allocations.txt");
+        ofstream counterFile("Counter.txt");
+        if(!unitFile||!hospitalFile||!requestFile||!allocationFile||!counterFile)
+            throw runtime_error("Unable to open data files for saving!");
+        for(int i=0;i<bloodUnits.size();i++)
+            bloodUnits[i].saveToText(unitFile);
+        for(int i=0;i<hospitals.size();i++)
+            hospitals[i].saveToText(hospitalFile);
+        for(int i=0;i<requests.size();i++)
+            requests[i].saveToText(requestFile);
+        for(int i=0;i<allocations.size();i++)
+        {
+            allocationFile<<allocations[i].allocationID<<"|"<<allocations[i].requestID<<"|"<<allocations[i].unitID<<"|"<<allocations[i].issueDate<<"|"<<allocations[i].receivingRepresentative<<"|"<<allocations[i].status<<endl;
+        }
+        counterFile<<allocationCounter;
+        cout<<"\nAll Records Saved Successfully!\n";
+    }
+    catch(exception& e)
+    {
+        cout<<"\nSaving Error: "<<e.what()<<endl;
+    }
+}
+void loadAllRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int& allocationCounter)
+{
+    try
+    {
+        ifstream unitFile("BloodUnits.txt");
+        ifstream hospitalFile("Hospitals.txt");
+        ifstream requestFile("Requests.txt");
+        ifstream allocationFile("Allocations.txt");
+        ifstream counterFile("Counter.txt");
+        bloodUnits.clear();
+        hospitals.clear();
+        requests.clear();
+        allocations.clear();
+        BloodUnit b;
+        while(unitFile&&b.loadFromText(unitFile))
+        {
+            bloodUnits.push_back(b);
+            b=BloodUnit();
+        }
+        Hospital h;
+        while(hospitalFile&&h.loadFromText(hospitalFile))
+        {
+            hospitals.push_back(h);
+            h=Hospital();
+        }
+        BloodRequest r;
+        while(requestFile&&r.loadFromText(requestFile))
+        {
+            requests.push_back(r);
+            r=BloodRequest();
+        }
+        string line;
+        while(getline(allocationFile,line))
+        {
+            if(line.empty()) continue;
+            stringstream ss(line);
+            AllocationRecord a;
+            getline(ss,a.allocationID,'|');
+            getline(ss,a.requestID,'|');
+            getline(ss,a.unitID,'|');
+            getline(ss,a.issueDate,'|');
+            getline(ss,a.receivingRepresentative,'|');
+            getline(ss,a.status);
+            allocations.push_back(a);
+        }
+        if(counterFile)
+            counterFile>>allocationCounter;
+        cout<<"\nSaved Records Loaded Successfully!\n";
+    }
+    catch(exception& e)
+    {
+        cout<<"\nLoading Error: "<<e.what()<<endl;
+    }
+}
 void bloodUnitMenu(vector<BloodUnit> &bloodUnits)
 {
     int choice;
@@ -455,6 +595,26 @@ bool isNotExpired(string expiryDate)
     time_t expiryTime=mktime(&expiry);
     return expiryTime>=now;
 }
+int daysUntilExpiry(string expiryDate)
+{
+    int day,month,year;
+    if(sscanf(expiryDate.c_str(),"%d-%d-%d",&day,&month,&year)!=3)
+        return -999;
+    time_t now=time(nullptr);
+    tm today=*localtime(&now);
+    today.tm_hour=0;
+    today.tm_min=0;
+    today.tm_sec=0;
+    time_t todayTime=mktime(&today);
+    tm expiry={};
+    expiry.tm_mday=day;
+    expiry.tm_mon=month-1;
+    expiry.tm_year=year-1900;
+    expiry.tm_hour=0;
+    expiry.tm_isdst=-1;
+    time_t expiryTime=mktime(&expiry);
+    return static_cast<int>(difftime(expiryTime,todayTime)/86400);
+}
 void compatibilityMenu(vector<BloodUnit>& bloodUnits)
 {
     string requiredGroup,requiredComponent;
@@ -636,6 +796,129 @@ void allocationMenu(vector<BloodUnit>& bloodUnits,vector<BloodRequest>& requests
         }
     }while(choice!=4);
 }
+void reportMenu(vector<BloodUnit>& bloodUnits,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations)
+{
+    int choice;
+    do
+    {
+        cout<<"\n========== REPORTS AND AUDIT HISTORY ==========\n";
+        cout<<"1. Stock Report\n";
+        cout<<"2. Near Expiry Units\n";
+        cout<<"3. Expired Units\n";
+        cout<<"4. Pending Requests\n";
+        cout<<"5. Allocation and Issue History\n";
+        cout<<"6. Back to Main Menu\n";
+        cout<<"Enter Your Choice: ";
+        cin>>choice;
+        switch(choice)
+        {
+            case 1:
+            {
+                string groups[]={"A+","A-","B+","B-","AB+","AB-","O+","O-"};
+                string components[]={"WholeBlood","RedCells","Plasma","Platelets"};
+                cout<<"\n========== BLOOD STOCK REPORT ==========\n";
+                for(int i=0;i<8;i++)
+                {
+                    for(int j=0;j<4;j++)
+                    {
+                        int available=0,reserved=0,issued=0,expired=0;
+                        for(int k=0;k<bloodUnits.size();k++)
+                        {
+                            if(bloodUnits[k].getBloodGroup()==groups[i]&&bloodUnits[k].getComponentType()==components[j])
+                            {
+                                if(bloodUnits[k].getUnitStatus()=="Available"&&bloodUnits[k].getTestingStatus()=="Tested"&&isNotExpired(bloodUnits[k].getExpiryDate()))
+                                    available++;
+                                else if(bloodUnits[k].getUnitStatus()=="Reserved")
+                                    reserved++;
+                                else if(bloodUnits[k].getUnitStatus()=="Issued")
+                                    issued++;
+                                if(daysUntilExpiry(bloodUnits[k].getExpiryDate())<0)
+                                    expired++;
+                            }
+                        }
+                        cout<<"\nBlood Group: "<<groups[i]<<" | Component: "<<components[j]<<endl;
+                        cout<<"Available: "<<available<<" | Reserved: "<<reserved<<" | Issued: "<<issued<<" | Expired: "<<expired<<endl;
+                    }
+                }
+                break;
+            }
+            case 2:
+            {
+                bool found=false;
+                cout<<"\n========== NEAR EXPIRY UNITS (WITHIN 7 DAYS) ==========\n";
+                for(int i=0;i<bloodUnits.size();i++)
+                {
+                    int days=daysUntilExpiry(bloodUnits[i].getExpiryDate());
+                    if(days>=0&&days<=7&&bloodUnits[i].getUnitStatus()!="Issued")
+                    {
+                        bloodUnits[i].displayBloodUnit();
+                        cout<<"Days Until Expiry: "<<days<<endl;
+                        found=true;
+                    }
+                }
+                if(!found)
+                    cout<<"No Near Expiry Units Found!\n";
+                break;
+            }
+            case 3:
+            {
+                bool found=false;
+                cout<<"\n========== EXPIRED UNITS ==========\n";
+                for(int i=0;i<bloodUnits.size();i++)
+                {
+                    if(daysUntilExpiry(bloodUnits[i].getExpiryDate())<0)
+                    {
+                        bloodUnits[i].displayBloodUnit();
+                        found=true;
+                    }
+                }
+                if(!found)
+                    cout<<"No Expired Units Found!\n";
+                break;
+            }
+            case 4:
+            {
+                bool found=false;
+                cout<<"\n========== PENDING REQUESTS ==========\n";
+                for(int i=0;i<requests.size();i++)
+                {
+                    if(requests[i].getStatus()=="Submitted"||requests[i].getStatus()=="Under Review"||requests[i].getStatus()=="Partially Allocated")
+                    {
+                        requests[i].displayRequest();
+                        found=true;
+                    }
+                }
+                if(!found)
+                    cout<<"No Pending Requests!\n";
+                break;
+            }
+            case 5:
+            {
+                cout<<"\n========== ALLOCATION AND ISSUE HISTORY ==========\n";
+                if(allocations.empty())
+                    cout<<"No Transaction Records Available!\n";
+                else
+                {
+                    for(int i=0;i<allocations.size();i++)
+                    {
+                        cout<<"\nAllocation ID: "<<allocations[i].allocationID<<endl;
+                        cout<<"Request ID: "<<allocations[i].requestID<<endl;
+                        cout<<"Unit ID: "<<allocations[i].unitID<<endl;
+                        cout<<"Issue Date: "<<allocations[i].issueDate<<endl;
+                        cout<<"Receiving Representative: "<<allocations[i].receivingRepresentative<<endl;
+                        cout<<"Transaction Status: "<<allocations[i].status<<endl;
+                    }
+                }
+                break;
+            }
+            case 6:
+                cout<<"\nReturning to Main Menu...\n";
+                break;
+            default:
+                cout<<"Invalid Choice! Try Again.\n";
+        }
+    }while(choice!=6);
+}
 int main()
 {
     int choice;
@@ -644,6 +927,7 @@ int main()
     vector<BloodRequest>requests;
     vector<AllocationRecord> allocations;
 int allocationCounter=0;
+loadAllRecords(bloodUnits,hospitals,requests,allocations,allocationCounter);
 do {
     displaymenu();
         cout<<"Enter your choice: ";
@@ -665,11 +949,11 @@ do {
     allocationMenu(bloodUnits,requests,allocations,allocationCounter);
     break;
             case 6:
-                cout<<"Reports and Audit History selected.\n";
-                break;
+    reportMenu(bloodUnits,requests,allocations);
+    break;
             case 7:
-                cout<<"Save Records selected.\n";
-                break;
+    saveAllRecords(bloodUnits,hospitals,requests,allocations,allocationCounter);
+    break;
             case 8:
                 cout<<"Exiting Blood Bank Management System.\n";
                 break;
