@@ -109,6 +109,8 @@ void displaymenu()
   cout<<"6.Reports and Audit History\n";
   cout<<"7.Save Records\n";
 cout<<"8.Exit\n";
+cout<<"9. Save Binary Backup\n";
+cout<<"10. Load Binary Backup\n";
 }
 class Hospital
 {
@@ -285,6 +287,82 @@ struct AllocationRecord
     string receivingRepresentative;
     string status;
 };
+void writeString(ofstream& file,const string& value)
+{
+    size_t length=value.size();
+    file.write(reinterpret_cast<const char*>(&length),sizeof(length));
+    file.write(value.c_str(),length);
+}
+bool readString(ifstream& file,string& value)
+{
+    size_t length;
+    if(!file.read(reinterpret_cast<char*>(&length),sizeof(length)))
+        return false;
+    if(length>100000)
+        throw runtime_error("Invalid string length in binary file!");
+    value.resize(length);
+    if(length>0&&!file.read(&value[0],length))
+        throw runtime_error("Incomplete binary record!");
+    return true;
+}
+void saveBinaryRecords(vector<AllocationRecord>& allocations)
+{
+    ofstream file("Allocations.dat",ios::binary);
+    if(!file)
+    {
+        cout<<"Unable to create binary file!\n";
+        return;
+    }
+    size_t count=allocations.size();
+    file.write(reinterpret_cast<const char*>(&count),sizeof(count));
+    for(int i=0;i<allocations.size();i++)
+    {
+        writeString(file,allocations[i].allocationID);
+        writeString(file,allocations[i].requestID);
+        writeString(file,allocations[i].unitID);
+        writeString(file,allocations[i].issueDate);
+        writeString(file,allocations[i].receivingRepresentative);
+        writeString(file,allocations[i].status);
+    }
+    if(file)
+        cout<<"Binary Allocation Records Saved Successfully!\n";
+    else
+        cout<<"Error Saving Binary Records!\n";
+}
+void loadBinaryRecords(vector<AllocationRecord>& allocations)
+{
+    ifstream file("Allocations.dat",ios::binary);
+    if(!file)
+    {
+        cout<<"No Binary Backup Found. Starting Without Binary Records.\n";
+        return;
+    }
+    try
+    {
+        size_t count;
+        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000)
+            throw runtime_error("Invalid binary file!");
+        vector<AllocationRecord> loaded;
+        for(size_t i=0;i<count;i++)
+        {
+            AllocationRecord a;
+            if(!readString(file,a.allocationID)||
+               !readString(file,a.requestID)||
+               !readString(file,a.unitID)||
+               !readString(file,a.issueDate)||
+               !readString(file,a.receivingRepresentative)||
+               !readString(file,a.status))
+                throw runtime_error("Incomplete binary record!");
+            loaded.push_back(a);
+        }
+        allocations=loaded;
+        cout<<"Binary Allocation Records Loaded Successfully!\n";
+    }
+    catch(exception& e)
+    {
+        cout<<"Binary Loading Error: "<<e.what()<<endl;
+    }
+}
 void saveAllRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int allocationCounter)
 {
     try
@@ -957,6 +1035,12 @@ do {
             case 8:
                 cout<<"Exiting Blood Bank Management System.\n";
                 break;
+                case 9:
+    saveBinaryRecords(allocations);
+    break;
+case 10:
+    loadBinaryRecords(allocations);
+    break;
             default:
                 cout<<"Invalid choice! Try again.\n";
         }
