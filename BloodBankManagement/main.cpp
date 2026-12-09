@@ -5,32 +5,108 @@
 #include <cstdio>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
+#include <limits>
+#include <cctype>
 using namespace std;
+
+void writeString(ofstream& file,const string& value);
+bool readString(ifstream& file,string& value);
+
+bool parseValidDate(const string& value,time_t& result)
+{
+    if(value.size()!=10||value[2]!='-'||value[5]!='-') return false;
+    for(int i=0;i<10;i++)
+        if(i!=2&&i!=5&&!isdigit(static_cast<unsigned char>(value[i]))) return false;
+    int day,month,year;
+    if(sscanf(value.c_str(),"%2d-%2d-%4d",&day,&month,&year)!=3) return false;
+    if(year<1900||month<1||month>12||day<1||day>31) return false;
+    tm date={};
+    date.tm_mday=day;
+    date.tm_mon=month-1;
+    date.tm_year=year-1900;
+    date.tm_isdst=-1;
+    result=mktime(&date);
+    tm* check=localtime(&result);
+    return check&&check->tm_mday==day&&check->tm_mon==month-1&&check->tm_year==year-1900;
+}
+bool isDateNotFuture(const string& value)
+{
+    time_t entered;
+    if(!parseValidDate(value,entered)) return false;
+    tm* nowPtr=nullptr;
+    time_t now=time(nullptr);
+    nowPtr=localtime(&now);
+    if(!nowPtr) return false;
+    tm today=*nowPtr;
+    today.tm_hour=0; today.tm_min=0; today.tm_sec=0; today.tm_isdst=-1;
+    return difftime(entered,mktime(&today))<=0;
+}
+bool isExpiryAfterCollection(const string& collection,const string& expiry)
+{
+    time_t c,e;
+    return parseValidDate(collection,c)&&parseValidDate(expiry,e)&&difftime(e,c)>0;
+}
+void readNonEmptyToken(const string& prompt,string& value)
+{
+    do {
+        cout<<prompt;
+        cin>>value;
+        if(value.empty()) cout<<"This field cannot be empty. Try again.\n";
+    } while(value.empty());
+}
+void readPositiveDouble(const string& prompt,double& value)
+{
+    while(true) {
+        cout<<prompt;
+        if(cin>>value&&value>0) return;
+        cout<<"Enter a valid number greater than zero.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(),'\n');
+    }
+}
+void readPositiveInt(const string& prompt,int& value)
+{
+    while(true) {
+        cout<<prompt;
+        if(cin>>value&&value>0) return;
+        cout<<"Enter a whole number greater than zero.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(),'\n');
+    }
+}
+void readPastOrTodayDate(const string& prompt,string& value)
+{
+    do {
+        cout<<prompt;
+        cin>>value;
+        if(!isDateNotFuture(value))
+            cout<<"Invalid date. Enter a real date in DD-MM-YYYY format, not in the future.\n";
+    } while(!isDateNotFuture(value));
+}
 class BloodUnit 
 {
 private:
     string unitID,bloodGroup,componentType,collectionDate,expiryDate,testingStatus,storageLocation,unitStatus;
     double quantity;
 public:
-    void addBloodUnit(){
-cout<<"\nEnter Blood Unit ID: ";
-        cin>>unitID;
-        cout<<"Enter Blood Group: ";
-        cin>>bloodGroup;
-        cout<<"Enter Component Type: ";
-        cin>>componentType;
-        cout<<"Enter Collection Date: ";
-        cin>>collectionDate;
-        cout<<"Enter Expiry Date: ";
-        cin>>expiryDate;
-        cout<<"Enter Quantity (ml): ";
-        cin>>quantity;
-        cout<<"Enter Testing Status: ";
-        cin>>testingStatus;
-        cout<<"Enter Storage Location: ";
-        cin>>storageLocation;
+    void addBloodUnit()
+    {
+        readNonEmptyToken("\nEnter Blood Unit ID: ",unitID);
+        readNonEmptyToken("Enter Blood Group: ",bloodGroup);
+        readNonEmptyToken("Enter Component Type: ",componentType);
+        readPastOrTodayDate("Enter Collection Date (DD-MM-YYYY): ",collectionDate);
+        do {
+            cout<<"Enter Expiry Date (DD-MM-YYYY): ";
+            cin>>expiryDate;
+            if(!isExpiryAfterCollection(collectionDate,expiryDate))
+                cout<<"Expiry date must be a valid date after collection date.\n";
+        } while(!isExpiryAfterCollection(collectionDate,expiryDate));
+        readPositiveDouble("Enter Quantity (ml): ",quantity);
+        readNonEmptyToken("Enter Testing Status: ",testingStatus);
+        readNonEmptyToken("Enter Storage Location: ",storageLocation);
         unitStatus="Available";
-        cout<<"\nBlood Unit Added Successfully!\n";
+        cout<<"\nBlood Unit Details Entered Successfully!\n";
     }
     void displayBloodUnit()
     {
@@ -95,6 +171,31 @@ bool loadFromText(ifstream& file)
     getline(ss,unitStatus);
     return true;
 }
+void saveBinary(ofstream& file)
+{
+    writeString(file,unitID);
+    writeString(file,bloodGroup);
+    writeString(file,componentType);
+    writeString(file,collectionDate);
+    writeString(file,expiryDate);
+    file.write(reinterpret_cast<const char*>(&quantity),sizeof(quantity));
+    writeString(file,testingStatus);
+    writeString(file,storageLocation);
+    writeString(file,unitStatus);
+}
+bool loadBinary(ifstream& file)
+{
+    if(!readString(file,unitID)) return false;
+    if(!readString(file,bloodGroup)) return false;
+    if(!readString(file,componentType)) return false;
+    if(!readString(file,collectionDate)) return false;
+    if(!readString(file,expiryDate)) return false;
+    if(!file.read(reinterpret_cast<char*>(&quantity),sizeof(quantity))) return false;
+    if(!readString(file,testingStatus)) return false;
+    if(!readString(file,storageLocation)) return false;
+    if(!readString(file,unitStatus)) return false;
+    return true;
+}
 };
 void displaymenu()
 {
@@ -119,19 +220,26 @@ private:
 public:
     void addHospital()
     {
-        cout<<"\nEnter Hospital ID: ";
-        cin>>hospitalID;
-        cout<<"Enter Hospital Name: ";
-        cin.ignore();
-        getline(cin,hospitalName);
-        cout<<"Enter Contact Person: ";
-        getline(cin,contactPerson);
-        cout<<"Enter Phone Number: ";
-        cin>>phoneNumber;
-        cout<<"Enter Address: ";
-        cin.ignore();
-        getline(cin,address);
-        cout<<"\nHospital Registered Successfully!\n";
+        readNonEmptyToken("\nEnter Hospital ID: ",hospitalID);
+        cin.ignore(numeric_limits<streamsize>::max(),'\n');
+        do {
+            cout<<"Enter Hospital Name: ";
+            getline(cin,hospitalName);
+            if(hospitalName.empty()) cout<<"Hospital name cannot be empty.\n";
+        } while(hospitalName.empty());
+        do {
+            cout<<"Enter Contact Person: ";
+            getline(cin,contactPerson);
+            if(contactPerson.empty()) cout<<"Contact person cannot be empty.\n";
+        } while(contactPerson.empty());
+        readNonEmptyToken("Enter Phone Number: ",phoneNumber);
+        cin.ignore(numeric_limits<streamsize>::max(),'\n');
+        do {
+            cout<<"Enter Address: ";
+            getline(cin,address);
+            if(address.empty()) cout<<"Address cannot be empty.\n";
+        } while(address.empty());
+        cout<<"\nHospital Details Entered Successfully!\n";
     }
     void displayHospital()
     {
@@ -162,6 +270,23 @@ bool loadFromText(ifstream& file)
     {
         return hospitalID;
     }
+    void saveBinary(ofstream& file)
+    {
+        writeString(file,hospitalID);
+        writeString(file,hospitalName);
+        writeString(file,contactPerson);
+        writeString(file,phoneNumber);
+        writeString(file,address);
+    }
+    bool loadBinary(ifstream& file)
+    {
+        if(!readString(file,hospitalID)) return false;
+        if(!readString(file,hospitalName)) return false;
+        if(!readString(file,contactPerson)) return false;
+        if(!readString(file,phoneNumber)) return false;
+        if(!readString(file,address)) return false;
+        return true;
+    }
 };
 class BloodRequest
 {
@@ -171,22 +296,15 @@ private:
 public:
     void addRequest()
     {
-        cout<<"\nEnter Request ID: ";
-        cin>>requestID;
-        cout<<"Enter Hospital ID: ";
-        cin>>hospitalID;
-        cout<<"Enter Blood Group: ";
-        cin>>bloodGroup;
-        cout<<"Enter Component Type: ";
-        cin>>componentType;
-        cout<<"Enter Number of Units: ";
-        cin>>units;
-        cout<<"Enter Urgency (Normal/Urgent/Emergency): ";
-        cin>>urgency;
-        cout<<"Enter Request Date (DD-MM-YYYY): ";
-        cin>>requestDate;
+        readNonEmptyToken("\nEnter Request ID: ",requestID);
+        readNonEmptyToken("Enter Hospital ID: ",hospitalID);
+        readNonEmptyToken("Enter Blood Group: ",bloodGroup);
+        readNonEmptyToken("Enter Component Type: ",componentType);
+        readPositiveInt("Enter Number of Units: ",units);
+        readNonEmptyToken("Enter Urgency (Normal/Urgent/Emergency): ",urgency);
+        readPastOrTodayDate("Enter Request Date (DD-MM-YYYY): ",requestDate);
         status="Submitted";
-        cout<<"\nBlood Request Submitted Successfully!\n";
+        cout<<"\nBlood Request Details Entered Successfully!\n";
     }
     void displayRequest()
     {
@@ -277,6 +395,29 @@ void setStatus(string newStatus)
         }
         cout<<"Request Status Updated Successfully!\n";
     }
+    void saveBinary(ofstream& file)
+    {
+        writeString(file,requestID);
+        writeString(file,hospitalID);
+        writeString(file,bloodGroup);
+        writeString(file,componentType);
+        file.write(reinterpret_cast<const char*>(&units),sizeof(units));
+        writeString(file,urgency);
+        writeString(file,requestDate);
+        writeString(file,status);
+    }
+    bool loadBinary(ifstream& file)
+    {
+        if(!readString(file,requestID)) return false;
+        if(!readString(file,hospitalID)) return false;
+        if(!readString(file,bloodGroup)) return false;
+        if(!readString(file,componentType)) return false;
+        if(!file.read(reinterpret_cast<char*>(&units),sizeof(units))) return false;
+        if(!readString(file,urgency)) return false;
+        if(!readString(file,requestDate)) return false;
+        if(!readString(file,status)) return false;
+        return true;
+    }
 };
 struct AllocationRecord
 {
@@ -305,62 +446,101 @@ bool readString(ifstream& file,string& value)
         throw runtime_error("Incomplete binary record!");
     return true;
 }
-void saveBinaryRecords(vector<AllocationRecord>& allocations)
+void saveBinaryRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int allocationCounter)
 {
-    ofstream file("Allocations.dat",ios::binary);
+    ofstream file("BloodBankBackup.dat",ios::binary);
     if(!file)
     {
-        cout<<"Unable to create binary file!\n";
+        cout<<"Unable to create binary backup file!\n";
         return;
     }
-    size_t count=allocations.size();
-    file.write(reinterpret_cast<const char*>(&count),sizeof(count));
-    for(int i=0;i<allocations.size();i++)
+    try
     {
-        writeString(file,allocations[i].allocationID);
-        writeString(file,allocations[i].requestID);
-        writeString(file,allocations[i].unitID);
-        writeString(file,allocations[i].issueDate);
-        writeString(file,allocations[i].receivingRepresentative);
-        writeString(file,allocations[i].status);
+        size_t unitCount=bloodUnits.size();
+        size_t hospitalCount=hospitals.size();
+        size_t requestCount=requests.size();
+        size_t allocationCount=allocations.size();
+        file.write(reinterpret_cast<const char*>(&unitCount),sizeof(unitCount));
+        for(size_t i=0;i<unitCount;i++) bloodUnits[i].saveBinary(file);
+        file.write(reinterpret_cast<const char*>(&hospitalCount),sizeof(hospitalCount));
+        for(size_t i=0;i<hospitalCount;i++) hospitals[i].saveBinary(file);
+        file.write(reinterpret_cast<const char*>(&requestCount),sizeof(requestCount));
+        for(size_t i=0;i<requestCount;i++) requests[i].saveBinary(file);
+        file.write(reinterpret_cast<const char*>(&allocationCount),sizeof(allocationCount));
+        for(size_t i=0;i<allocationCount;i++)
+        {
+            writeString(file,allocations[i].allocationID);
+            writeString(file,allocations[i].requestID);
+            writeString(file,allocations[i].unitID);
+            writeString(file,allocations[i].issueDate);
+            writeString(file,allocations[i].receivingRepresentative);
+            writeString(file,allocations[i].status);
+        }
+        file.write(reinterpret_cast<const char*>(&allocationCounter),sizeof(allocationCounter));
+        if(!file) throw runtime_error("A write operation failed.");
+        cout<<"\nComplete Binary Backup Saved Successfully!\n";
     }
-    if(file)
-        cout<<"Binary Allocation Records Saved Successfully!\n";
-    else
-        cout<<"Error Saving Binary Records!\n";
+    catch(exception& e)
+    {
+        cout<<"\nBinary Saving Error: "<<e.what()<<endl;
+    }
 }
-void loadBinaryRecords(vector<AllocationRecord>& allocations)
+void loadBinaryRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int& allocationCounter)
 {
-    ifstream file("Allocations.dat",ios::binary);
+    ifstream file("BloodBankBackup.dat",ios::binary);
     if(!file)
     {
-        cout<<"No Binary Backup Found. Starting Without Binary Records.\n";
+        cout<<"No Binary Backup Found!\n";
         return;
     }
     try
     {
         size_t count;
-        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000)
-            throw runtime_error("Invalid binary file!");
-        vector<AllocationRecord> loaded;
+        vector<BloodUnit> loadedUnits;
+        vector<Hospital> loadedHospitals;
+        vector<BloodRequest> loadedRequests;
+        vector<AllocationRecord> loadedAllocations;
+        int loadedCounter=0;
+        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000) throw runtime_error("Invalid blood unit count.");
+        for(size_t i=0;i<count;i++)
+        {
+            BloodUnit b;
+            if(!b.loadBinary(file)) throw runtime_error("Incomplete blood unit record.");
+            loadedUnits.push_back(b);
+        }
+        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000) throw runtime_error("Invalid hospital count.");
+        for(size_t i=0;i<count;i++)
+        {
+            Hospital h;
+            if(!h.loadBinary(file)) throw runtime_error("Incomplete hospital record.");
+            loadedHospitals.push_back(h);
+        }
+        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000) throw runtime_error("Invalid request count.");
+        for(size_t i=0;i<count;i++)
+        {
+            BloodRequest r;
+            if(!r.loadBinary(file)) throw runtime_error("Incomplete request record.");
+            loadedRequests.push_back(r);
+        }
+        if(!file.read(reinterpret_cast<char*>(&count),sizeof(count))||count>100000) throw runtime_error("Invalid allocation count.");
         for(size_t i=0;i<count;i++)
         {
             AllocationRecord a;
-            if(!readString(file,a.allocationID)||
-               !readString(file,a.requestID)||
-               !readString(file,a.unitID)||
-               !readString(file,a.issueDate)||
-               !readString(file,a.receivingRepresentative)||
-               !readString(file,a.status))
-                throw runtime_error("Incomplete binary record!");
-            loaded.push_back(a);
+            if(!readString(file,a.allocationID)||!readString(file,a.requestID)||!readString(file,a.unitID)||!readString(file,a.issueDate)||!readString(file,a.receivingRepresentative)||!readString(file,a.status))
+                throw runtime_error("Incomplete allocation record.");
+            loadedAllocations.push_back(a);
         }
-        allocations=loaded;
-        cout<<"Binary Allocation Records Loaded Successfully!\n";
+        if(!file.read(reinterpret_cast<char*>(&loadedCounter),sizeof(loadedCounter))) throw runtime_error("Missing allocation counter.");
+        bloodUnits=loadedUnits;
+        hospitals=loadedHospitals;
+        requests=loadedRequests;
+        allocations=loadedAllocations;
+        allocationCounter=loadedCounter;
+        cout<<"\nComplete Binary Backup Loaded Successfully!\n";
     }
     catch(exception& e)
     {
-        cout<<"Binary Loading Error: "<<e.what()<<endl;
+        cout<<"\nBinary Loading Error: "<<e.what()<<endl;
     }
 }
 void saveAllRecords(vector<BloodUnit>& bloodUnits,vector<Hospital>& hospitals,vector<BloodRequest>& requests,vector<AllocationRecord>& allocations,int allocationCounter)
@@ -462,7 +642,15 @@ void bloodUnitMenu(vector<BloodUnit> &bloodUnits)
             {
                 BloodUnit b;
                 b.addBloodUnit();
-                bloodUnits.push_back(b);
+                bool duplicate=false;
+                for(auto& existing:bloodUnits)
+                    if(existing.getUnitID()==b.getUnitID()) duplicate=true;
+                if(duplicate)
+                    cout<<"Duplicate Blood Unit ID! Record not added.\n";
+                else {
+                    bloodUnits.push_back(b);
+                    cout<<"Blood Unit Added Successfully!\n";
+                }
                 break;
             }
             case 2:
@@ -520,7 +708,15 @@ void hospitalMenu(vector<Hospital>& hospitals)
             {
                 Hospital h;
                 h.addHospital();
-                hospitals.push_back(h);
+                bool duplicate=false;
+                for(auto& existing:hospitals)
+                    if(existing.getHospitalID()==h.getHospitalID()) duplicate=true;
+                if(duplicate)
+                    cout<<"Duplicate Hospital ID! Record not added.\n";
+                else {
+                    hospitals.push_back(h);
+                    cout<<"Hospital Registered Successfully!\n";
+                }
                 break;
             }
             case 2:
@@ -559,7 +755,7 @@ void hospitalMenu(vector<Hospital>& hospitals)
         }
     }while(choice!=4);
 }
-void requestMenu(vector<BloodRequest>& requests){
+void requestMenu(vector<BloodRequest>& requests,vector<Hospital>& hospitals){
     int choice;
     do
     {
@@ -577,7 +773,19 @@ void requestMenu(vector<BloodRequest>& requests){
             {
                 BloodRequest r;
                 r.addRequest();
-                requests.push_back(r);
+                bool duplicate=false,hospitalExists=false;
+                for(auto& existing:requests)
+                    if(existing.getRequestID()==r.getRequestID()) duplicate=true;
+                for(auto& hospital:hospitals)
+                    if(hospital.getHospitalID()==r.getHospitalID()) hospitalExists=true;
+                if(duplicate)
+                    cout<<"Duplicate Request ID! Record not added.\n";
+                else if(!hospitalExists)
+                    cout<<"Hospital ID not found! Register the hospital first.\n";
+                else {
+                    requests.push_back(r);
+                    cout<<"Blood Request Submitted Successfully!\n";
+                }
                 break;
             }
             case 2:
@@ -659,39 +867,29 @@ bool isCompatible(string donor,string receiver)
 }
 bool isNotExpired(string expiryDate)
 {
-    int day,month,year;
-    if(sscanf(expiryDate.c_str(),"%d-%d-%d",&day,&month,&year)!=3)
-        return false;
+    time_t expiryTime;
+    if(!parseValidDate(expiryDate,expiryTime)) return false;
     time_t now=time(nullptr);
-    tm expiry={};
-    expiry.tm_mday=day;
-    expiry.tm_mon=month-1;
-    expiry.tm_year=year-1900;
-    expiry.tm_hour=23;
-    expiry.tm_min=59;
-    expiry.tm_sec=59;
-    time_t expiryTime=mktime(&expiry);
-    return expiryTime>=now;
+    tm* todayPtr=localtime(&now);
+    if(!todayPtr) return false;
+    tm today=*todayPtr;
+    today.tm_hour=0; today.tm_min=0; today.tm_sec=0; today.tm_isdst=-1;
+    tm expiry=*localtime(&expiryTime);
+    expiry.tm_hour=23; expiry.tm_min=59; expiry.tm_sec=59; expiry.tm_isdst=-1;
+    return mktime(&expiry)>=mktime(&today);
 }
 int daysUntilExpiry(string expiryDate)
 {
-    int day,month,year;
-    if(sscanf(expiryDate.c_str(),"%d-%d-%d",&day,&month,&year)!=3)
-        return -999;
+    time_t expiryTime;
+    if(!parseValidDate(expiryDate,expiryTime)) return -999;
     time_t now=time(nullptr);
-    tm today=*localtime(&now);
-    today.tm_hour=0;
-    today.tm_min=0;
-    today.tm_sec=0;
-    time_t todayTime=mktime(&today);
-    tm expiry={};
-    expiry.tm_mday=day;
-    expiry.tm_mon=month-1;
-    expiry.tm_year=year-1900;
-    expiry.tm_hour=0;
-    expiry.tm_isdst=-1;
-    time_t expiryTime=mktime(&expiry);
-    return static_cast<int>(difftime(expiryTime,todayTime)/86400);
+    tm* todayPtr=localtime(&now);
+    if(!todayPtr) return -999;
+    tm today=*todayPtr;
+    today.tm_hour=0; today.tm_min=0; today.tm_sec=0; today.tm_isdst=-1;
+    tm expiry=*localtime(&expiryTime);
+    expiry.tm_hour=0; expiry.tm_min=0; expiry.tm_sec=0; expiry.tm_isdst=-1;
+    return static_cast<int>(difftime(mktime(&expiry),mktime(&today))/86400);
 }
 void compatibilityMenu(vector<BloodUnit>& bloodUnits)
 {
@@ -825,15 +1023,14 @@ void allocationMenu(vector<BloodUnit>& bloodUnits,vector<BloodRequest>& requests
                 {
                     if(allocations[i].allocationID==allocationID&&allocations[i].status=="Reserved")
                     {
-                        cout<<"Enter Issue Date (DD-MM-YYYY): ";
-                        cin>>allocations[i].issueDate;
-                        cout<<"Enter Receiving Representative: ";
+                        readPastOrTodayDate("Enter Issue Date (DD-MM-YYYY): ",allocations[i].issueDate);
+                    cout<<"Enter Receiving Representative: ";
                         cin.ignore();
                         getline(cin,allocations[i].receivingRepresentative);
-                        allocations[i].status="Issued";
+                    allocations[i].status="Issued";
                         for(int j=0;j<bloodUnits.size();j++)
                             if(bloodUnits[j].getUnitID()==allocations[i].unitID)
-                                bloodUnits[j].setUnitStatus("Issued");
+                                                bloodUnits[j].setUnitStatus("Issued");
                         int issuedCount=0;
                         for(int j=0;j<allocations.size();j++)
                             if(allocations[j].requestID==allocations[i].requestID&&allocations[j].status=="Issued")
@@ -859,7 +1056,7 @@ void allocationMenu(vector<BloodUnit>& bloodUnits,vector<BloodRequest>& requests
                     {
                         cout<<"\nAllocation ID: "<<allocations[i].allocationID<<endl;
                         cout<<"Request ID: "<<allocations[i].requestID<<endl;
-                        cout<<"Unit ID: "<<allocations[i].unitID<<endl;
+                       cout<<"Unit ID: "<<allocations[i].unitID<<endl;
                         cout<<"Issue Date: "<<allocations[i].issueDate<<endl;
                         cout<<"Receiving Representative: "<<allocations[i].receivingRepresentative<<endl;
                         cout<<"Status: "<<allocations[i].status<<endl;
@@ -1012,13 +1209,13 @@ do {
         cin>>choice;
         switch(choice){
             case 1:
-                cout<<"Blood Unit Management selected.\n";
+                bloodUnitMenu(bloodUnits);
                 break;
           case 2:
     hospitalMenu(hospitals);
     break;
        case 3:
-    requestMenu(requests);
+    requestMenu(requests,hospitals);
     break;
           case 4:
     compatibilityMenu(bloodUnits);
@@ -1035,12 +1232,12 @@ do {
             case 8:
                 cout<<"Exiting Blood Bank Management System.\n";
                 break;
-                case 9:
-    saveBinaryRecords(allocations);
-    break;
-case 10:
-    loadBinaryRecords(allocations);
-    break;
+            case 9:
+                saveBinaryRecords(bloodUnits,hospitals,requests,allocations,allocationCounter);
+                break;
+            case 10:
+                loadBinaryRecords(bloodUnits,hospitals,requests,allocations,allocationCounter);
+                break;
             default:
                 cout<<"Invalid choice! Try again.\n";
         }
